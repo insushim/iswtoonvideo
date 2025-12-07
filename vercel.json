@@ -1,11 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
+  "framework": null,
   "installCommand": "npm i -g pnpm@8 && pnpm install",
   "buildCommand": "pnpm --filter @isw/core build && cd apps/web && npx prisma generate && pnpm build",
-  "outputDirectory": "apps/web/.next",
-  "env": {
-    "NEXTAUTH_SECRET": "@nextauth-secret",
-    "DATABASE_URL": "@database-url"
-  }
+  "outputDirectory": "apps/web/.next"
 }
