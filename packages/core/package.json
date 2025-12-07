@@ -1,0 +1,49 @@
+{
+  "name": "@isw/core",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gemini": "./src/lib/gemini/index.ts",
+    "./tts": "./src/lib/tts/index.ts",
+    "./ffmpeg": "./src/lib/ffmpeg/index.ts",
+    "./lipsync": "./src/lib/lipsync/index.ts",
+    "./outpainting": "./src/lib/outpainting/index.ts",
+    "./bgm": "./src/lib/bgm/index.ts",
+    "./templates": "./src/lib/templates/index.ts",
+    "./youtube": "./src/lib/youtube/index.ts",
+    "./shortform": "./src/lib/shortform/index.ts",
+    "./collaboration": "./src/lib/collaboration/index.ts",
+    "./analytics": "./src/lib/analytics/index.ts",
+    "./seo": "./src/lib/seo/index.ts",
+    "./types": "./src/types/index.ts"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.21.0",
+    "axios": "^1.6.2",
+    "fluent-ffmpeg": "^2.1.2",
+    "form-data": "^4.0.0",
+    "google-auth-library": "^10.5.0",
+    "googleapis": "^167.0.0",
+    "ioredis": "^5.3.2",
+    "jszip": "^3.10.1",
+    "replicate": "^0.25.2",
+    "sharp": "^0.33.0",
+    "socket.io": "^4.7.2",
+    "uuid": "^9.0.1",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/fluent-ffmpeg": "^2.1.24",
+    "@types/uuid": "^9.0.7",
+    "typescript": "^5.3.0"
+  }
+}

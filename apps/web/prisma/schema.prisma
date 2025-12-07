@@ -1,0 +1,593 @@
+// Prisma Schema for WebtoonCinema Pro
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== User & Auth ====================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+  password      String?
+
+  // Subscription
+  plan          Plan      @default(FREE)
+  credits       Int       @default(100)
+  stripeCustomerId String?
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  projects      Project[]
+  teamMembers   TeamMember[]
+  comments      Comment[]
+  voices        CustomVoice[]
+  apiUsage      ApiUsage[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+// ==================== Projects ====================
+
+model Project {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  genre       Genre    @default(DRAMA)
+  language    String   @default("ko")
+  status      ProjectStatus @default(DRAFT)
+
+  // Settings
+  settings    Json     @default("{}")
+
+  // Video output
+  videoUrl    String?
+  thumbnailUrl String?
+  duration    Float?
+
+  // Metadata
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  publishedAt DateTime?
+
+  // Owner
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Team (optional)
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  // Relations
+  panels      Panel[]
+  characters  Character[]
+  bgmTracks   BgmTrack[]
+  exports     Export[]
+  versions    ProjectVersion[]
+  analytics   ProjectAnalytics?
+
+  @@index([userId])
+  @@index([teamId])
+  @@map("projects")
+}
+
+enum Genre {
+  ROMANCE
+  ACTION
+  HORROR
+  COMEDY
+  DRAMA
+  FANTASY
+  THRILLER
+  SLICE_OF_LIFE
+  SPORTS
+  HISTORICAL
+}
+
+enum ProjectStatus {
+  DRAFT
+  PROCESSING
+  READY
+  PUBLISHED
+  ARCHIVED
+}
+
+model ProjectVersion {
+  id          String   @id @default(cuid())
+  version     Int
+  data        Json
+  message     String?
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  createdBy   String?
+
+  @@unique([projectId, version])
+  @@map("project_versions")
+}
+
+// ==================== Panels ====================
+
+model Panel {
+  id          String   @id @default(cuid())
+  order       Int
+
+  // Original image
+  imageUrl    String
+  imageWidth  Int
+  imageHeight Int
+
+  // Expanded image (16:9)
+  expandedUrl String?
+
+  // AI Analysis results
+  analysisData Json?
+
+  // Timing
+  duration    Float    @default(5.0)
+  startTime   Float?
+
+  // Effects
+  kenBurns    Json?    // { startScale, endScale, startX, startY, endX, endY }
+  transition  String?  // fade, slide, zoom, etc.
+  colorGrade  Json?    // color grading settings
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Relations
+  dialogues   Dialogue[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId, order])
+  @@map("panels")
+}
+
+model Dialogue {
+  id          String   @id @default(cuid())
+  order       Int
+  text        String
+
+  // Position in panel
+  x           Float?
+  y           Float?
+  width       Float?
+  height      Float?
+
+  // Character assignment
+  characterId String?
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  // Emotion & Style
+  emotion     Emotion  @default(NEUTRAL)
+
+  // Generated audio
+  audioUrl    String?
+  audioDuration Float?
+
+  // Lip sync video
+  lipSyncUrl  String?
+  lipSyncData Json?
+
+  // Timing within panel
+  startTime   Float    @default(0)
+
+  panelId     String
+  panel       Panel    @relation(fields: [panelId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([panelId, order])
+  @@map("dialogues")
+}
+
+enum Emotion {
+  NEUTRAL
+  HAPPY
+  SAD
+  ANGRY
+  SURPRISED
+  FEAR
+  ROMANTIC
+  TENSE
+  EXCITED
+  CONFUSED
+}
+
+// ==================== Characters ====================
+
+model Character {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+
+  // Appearance
+  avatarUrl   String?
+  color       String?  // For UI identification
+
+  // Voice settings
+  voiceId     String?  // Edge TTS voice ID or ElevenLabs voice ID
+  voiceProvider String @default("edge") // edge, elevenlabs, custom
+  voiceSettings Json?  // pitch, rate, volume adjustments
+
+  // Custom cloned voice
+  customVoiceId String?
+  customVoice   CustomVoice? @relation(fields: [customVoiceId], references: [id], onDelete: SetNull)
+
+  // Gender (for voice selection)
+  gender      Gender   @default(UNKNOWN)
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Relations
+  dialogues   Dialogue[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@map("characters")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+model CustomVoice {
+  id          String   @id @default(cuid())
+  name        String
+
+  // ElevenLabs cloned voice
+  elevenLabsId String?
+
+  // Sample audio used for cloning
+  sampleUrl   String?
+
+  // Owner
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Used by characters
+  characters  Character[]
+
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@map("custom_voices")
+}
+
+// ==================== BGM & Audio ====================
+
+model BgmTrack {
+  id          String   @id @default(cuid())
+  name        String
+
+  // Source
+  sourceType  String   // pixabay, upload, ai_generated
+  sourceId    String?  // External ID if applicable
+  audioUrl    String
+
+  // Properties
+  duration    Float
+  genre       String?
+  mood        String?
+
+  // Usage in timeline
+  startTime   Float    @default(0)
+  endTime     Float?
+  volume      Float    @default(0.3)
+  fadeIn      Float    @default(0)
+  fadeOut     Float    @default(0)
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+  @@map("bgm_tracks")
+}
+
+// ==================== Exports ====================
+
+model Export {
+  id          String   @id @default(cuid())
+
+  // Export settings
+  platform    Platform
+  format      String   // mp4, webm
+  resolution  String   // 1080p, 720p, 4k
+  aspectRatio String   // 16:9, 9:16, 1:1
+
+  // Output
+  videoUrl    String?
+  fileSize    Int?
+  duration    Float?
+
+  // Status
+  status      ExportStatus @default(PENDING)
+  progress    Float    @default(0)
+  error       String?
+
+  // Platform upload
+  platformVideoId String?
+  platformUrl     String?
+  uploadedAt      DateTime?
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@map("exports")
+}
+
+enum Platform {
+  DOWNLOAD
+  YOUTUBE
+  YOUTUBE_SHORTS
+  TIKTOK
+  INSTAGRAM_REELS
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  UPLOADING
+  UPLOADED
+}
+
+// ==================== Teams & Collaboration ====================
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  avatarUrl   String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  members     TeamMember[]
+  projects    Project[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  id          String   @id @default(cuid())
+  role        TeamRole @default(MEMBER)
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  joinedAt    DateTime @default(now())
+
+  @@unique([userId, teamId])
+  @@map("team_members")
+}
+
+enum TeamRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  content     String
+
+  // Position (for panel comments)
+  x           Float?
+  y           Float?
+
+  // Target
+  targetType  String   // project, panel, dialogue
+  targetId    String
+
+  // Author
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Thread
+  parentId    String?
+  parent      Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Comment[] @relation("CommentReplies")
+
+  resolved    Boolean  @default(false)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([targetType, targetId])
+  @@map("comments")
+}
+
+// ==================== Analytics ====================
+
+model ProjectAnalytics {
+  id          String   @id @default(cuid())
+
+  // View stats
+  totalViews  Int      @default(0)
+  uniqueViews Int      @default(0)
+
+  // Engagement
+  avgWatchTime Float   @default(0)
+  completionRate Float @default(0)
+
+  // Platform stats (JSON for flexibility)
+  platformStats Json   @default("{}")
+
+  projectId   String   @unique
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  updatedAt   DateTime @updatedAt
+
+  @@map("project_analytics")
+}
+
+model ViewSession {
+  id          String   @id @default(cuid())
+
+  projectId   String
+  sessionId   String
+
+  // Viewer info
+  country     String?
+  device      String?
+  referrer    String?
+
+  // Watch data
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  watchedDuration Float @default(0)
+
+  @@index([projectId, startedAt])
+  @@map("view_sessions")
+}
+
+// ==================== API Usage & Billing ====================
+
+model ApiUsage {
+  id          String   @id @default(cuid())
+
+  // Service
+  service     String   // gemini, elevenlabs, stability, replicate
+  operation   String   // analyze, tts, outpaint, lipsync
+
+  // Usage
+  credits     Int
+  inputTokens Int?
+  outputTokens Int?
+
+  // Context
+  projectId   String?
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([service, createdAt])
+  @@map("api_usage")
+}
+
+// ==================== Job Queue ====================
+
+model Job {
+  id          String   @id @default(cuid())
+  type        String   // video_generation, tts, lipsync, export
+
+  // Input/Output
+  payload     Json
+  result      Json?
+
+  // Status
+  status      JobStatus @default(PENDING)
+  progress    Float     @default(0)
+  error       String?
+
+  // Priority & Scheduling
+  priority    Int       @default(0)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+
+  // Timing
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  // Worker
+  workerId    String?
+
+  @@index([status, priority, createdAt])
+  @@index([type, status])
+  @@map("jobs")
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
