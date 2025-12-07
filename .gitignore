@@ -76,3 +76,5 @@ minio_data
 
 # Sentry
 .sentryclirc
+
+.vercel

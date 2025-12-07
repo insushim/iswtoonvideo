@@ -1,7 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@webtoon-cinema/core'],
+  output: 'standalone',
+  transpilePackages: ['@isw/core'],
   experimental: {
     serverActions: {
       bodySizeLimit: '50mb',
